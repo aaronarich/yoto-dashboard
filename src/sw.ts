@@ -23,22 +23,41 @@ async function updateYotoStatus() {
         return;
     }
 
-    // Optional: Add check for token expiration and maybe refresh if possible
-    // For now, just skip if likely expired (we'd need common logic for refresh)
-    if (tokens.expiresAt < Date.now()) {
-        console.warn('[SW] Tokens expired, skipping update');
-        return;
+    let accessToken = tokens.accessToken;
+
+    // Check if token is expired (buffer of 5 minutes)
+    if (tokens.expiresAt < Date.now() + 5 * 60 * 1000) {
+        console.log('[SW] Token expired or expiring soon, attempting refresh...');
+        if (tokens.refreshToken) {
+            try {
+                const newTokens = await yotoService.refreshToken(tokens.refreshToken);
+                console.log('[SW] Token refresh successful');
+                const updatedTokens = {
+                    accessToken: newTokens.access_token,
+                    refreshToken: newTokens.refresh_token || tokens.refreshToken, // Use old refresh token if new one not provided
+                    expiresAt: Date.now() + newTokens.expires_in * 1000
+                };
+                await storageService.saveTokens(updatedTokens);
+                accessToken = updatedTokens.accessToken;
+            } catch (err) {
+                console.error('[SW] Token refresh failed', err);
+                return;
+            }
+        } else {
+            console.warn('[SW] No refresh token available, skipping update');
+            return;
+        }
     }
 
     try {
         console.log('[SW] Fetching devices...');
-        const devices = await yotoService.fetchDevices(tokens.accessToken);
+        const devices = await yotoService.fetchDevices(accessToken);
         console.log(`[SW] Found ${devices.length} devices`);
 
         for (const device of devices) {
             const deviceId = device.id || device.deviceId;
             console.log(`[SW] Fetching status for device: ${deviceId}`);
-            const status = await yotoService.fetchDeviceStatus(deviceId, tokens.accessToken);
+            const status = await yotoService.fetchDeviceStatus(deviceId, accessToken);
 
             // Save status to history
             await storageService.saveStatus({
@@ -96,6 +115,20 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('message', (event) => {
     if (event.data && event.data.action === 'update-status') {
         console.log('[SW] Manual update-status requested via message');
+        event.waitUntil(updateYotoStatus());
+    }
+});
+
+self.addEventListener('push', (event) => {
+    console.log('[SW] Push event received', event);
+    // If payload contains data, we could show notification here
+    // For now, just trigger update
+    event.waitUntil(updateYotoStatus());
+});
+
+self.addEventListener('sync', (event: any) => {
+    if (event.tag === 'yoto-update' || event.tag === 'yoto-sync') {
+        console.log(`[SW] Background sync triggered: ${event.tag}`);
         event.waitUntil(updateYotoStatus());
     }
 });

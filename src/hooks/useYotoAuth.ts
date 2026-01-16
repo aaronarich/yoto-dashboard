@@ -1,10 +1,9 @@
 import { useState, useCallback, useEffect } from 'react';
 import { storageService } from '../services/storage';
+import { CLIENT_ID, TOKEN_ENDPOINT } from '../services/yotoApi';
 
-const CLIENT_ID = 'VK3SmL1Gz7LdicJSmGuePRWl4HRJplBL';
 const REDIRECT_URI = window.location.origin + '/callback';
 const AUTH_ENDPOINT = 'https://login.yotoplay.com/authorize';
-const TOKEN_ENDPOINT = 'https://login.yotoplay.com/oauth/token';
 
 export function useYotoAuth() {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
