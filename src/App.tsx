@@ -41,6 +41,7 @@ export default function App() {
                         await registration.periodicSync.register('yoto-update', {
                             minInterval: 60 * 60 * 1000, // 1 hour
                         });
+                        console.log('Periodic sync registered');
                     } catch (err) {
                         console.error('Periodic sync registration failed', err);
                     }
@@ -48,6 +49,25 @@ export default function App() {
             }
         }
     }, [isAuthenticated]);
+
+    // Register background sync when app is hidden (backup for periodic sync)
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden' && 'serviceWorker' in navigator && 'sync' in (navigator as any)) {
+                (navigator.serviceWorker as any).ready.then(async (registration: any) => {
+                    try {
+                        await registration.sync.register('yoto-sync');
+                        console.log('Background sync registered');
+                    } catch (err) {
+                        console.error('Background sync registration failed', err);
+                    }
+                });
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }, []);
 
     const refreshData = async (providedTokens?: any) => {
         console.log('refreshData called');
